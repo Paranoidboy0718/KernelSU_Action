@@ -204,29 +204,25 @@ jobs:
       - name: Fetch kernel source
         run: bash scripts/source.sh
 
-      - name: Patch SukiSU setup script
-        run: |
-          set -e
-
-          # 下载官方 setup.sh
-          curl -fL --retry 3 \
-            "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" \
-            -o /tmp/ksu_setup.sh
-
-          # 替换无法访问的 Git 服务
-          sed -i \
-            's|https://git.zako.shirkneko.top:20004/shirkneko/SukiSU|https://github.com/SukiSU-Nova/SukiSU-Nova.git|g' \
-            /tmp/ksu_setup.sh
-
-          # 确认替换成功
-          grep -n "git clone" /tmp/ksu_setup.sh
-
-          # 覆盖后续实际使用的脚本
-          cp /tmp/ksu_setup.sh kernel/setup.sh
-
       - name: Install KernelSU
         if: env.KSU_VARIANT != 'none'
-        run: bash scripts/kernelsu.sh
+        run: |
+          mkdir -p /tmp/git_wrapper
+          REAL_GIT="$(command -v git)"
+          cat <<EOF > /tmp/git_wrapper/git
+          #!/bin/bash
+          args=()
+          for arg in "\$@"; do
+            if [[ "\$arg" == *"git.zako.shirkneko.top:20004/shirkneko/SukiSU"* ]]; then
+              arg="https://github.com/SukiSU-Nova/SukiSU-Nova"
+            fi
+            args+=("\$arg")
+          done
+          exec "$REAL_GIT" "\${args[@]}"
+          EOF
+          chmod +x /tmp/git_wrapper/git
+          export PATH="/tmp/git_wrapper:$PATH"
+          bash scripts/kernelsu.sh
 
       - name: Apply kernel patches
         run: bash scripts/patches.sh all
